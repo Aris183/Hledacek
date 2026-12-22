@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Hledáček</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🔎</text></svg>">
+<style>
+:root {
+  --bg: #f4f2ee; --card: #fff; --text: #1d1b18; --muted: #625d55; --line: #d8d3ca;
+  --accent: #5b3fbf; --accent-text: #fff; --danger: #b3261e; --ok: #1f6f43;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141316; --card: #201e24; --text: #eeeaf2; --muted: #aaa4b3; --line: #3b3743;
+    --accent: #b9a6ff; --accent-text: #1a1033; --danger: #ffb4ab; --ok: #8fd8ac;
+  }
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--bg); color: var(--text);
+  font: 16px/1.45 system-ui, sans-serif; overflow-wrap: anywhere;
+}
+main { max-width: 640px; margin: 0 auto; padding: 12px; }
+h1 { font-size: 1.5rem; margin: 8px 0 12px; }
+h2 { font-size: 1.15rem; margin: 24px 0 8px; }
+h3 { font-size: 1.1rem; margin: 0 0 4px; }
+p { margin: 4px 0; }
+button, .btn, input, textarea { font: inherit; }
+button, .btn {
+  min-height: 48px; padding: 10px 14px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--card); color: var(--text); cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; text-decoration: none; text-align: center;
+}
+button:disabled { opacity: .5; }
+.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); font-weight: 600; }
+.danger { color: var(--danger); border-color: var(--danger); }
+.wide { width: 100%; }
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.row > * { flex: 1 1 auto; }
+.row button { padding-left: 8px; padding-right: 8px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px; margin-bottom: 12px; }
+.card img { display: block; width: 100%; max-height: 260px; object-fit: contain; border-radius: 8px; margin-bottom: 8px; background: var(--bg); }
+.muted { color: var(--muted); font-size: .92rem; }
+.note { white-space: pre-wrap; }
+.msg { border-radius: 10px; padding: 10px 12px; margin: 8px 0; border: 1px solid; }
+.msg.error { color: var(--danger); }
+.msg.info { color: var(--ok); }
+label { display: block; margin-top: 12px; font-weight: 600; }
+label small { font-weight: 400; color: var(--muted); }
+input:not([type=checkbox]):not([type=file]), textarea {
+  display: block; width: 100%; min-height: 48px; padding: 10px; margin-top: 4px;
+  border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--text);
+}
+textarea { min-height: 90px; resize: vertical; }
+input[type=file] { display: block; width: 100%; min-height: 48px; margin-top: 4px; padding-top: 10px; }
+fieldset { border: 0; padding: 0; margin: 12px 0 0; min-width: 0; }
+legend { font-weight: 600; padding: 0; }
+.check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin: 0; font-weight: 400; }
+.check input { width: 24px; height: 24px; flex: none; }
+.prices { display: flex; gap: 8px; }
+.prices label { flex: 1; min-width: 0; }
+#preview { max-width: 100%; max-height: 240px; border-radius: 8px; margin-top: 8px; }
+footer { margin: 32px 0 8px; font-size: .85rem; color: var(--muted); text-align: center; }
+</style>
+</head>
+<body>
+<main>
+  <h1>🔎 Hledáček</h1>
+  <div id="message" role="status" aria-live="polite"></div>
+
+  <section id="listView">
+    <button type="button" id="addBtn" class="primary wide" disabled>+ Přidat věc</button>
+    <div id="empty" class="card" hidden style="margin-top:12px">
+      <h3>Zatím tu nic není</h3>
+      <p>Klepni na „Přidat věc“ a napiš, co na Vintedu hledáš. Potom stačí u věci klepnout na „Hledat“.</p>
+    </div>
+    <h2 id="activeTitle" hidden>Hledám</h2>
+    <div id="activeList"></div>
+    <h2 id="foundTitle" hidden>Nalezené</h2>
+    <div id="foundList"></div>
+
+    <h2>Záloha</h2>
+    <p class="muted">Seznam je uložený jen v tomto telefonu a prohlížeči. Občas si ho zazálohuj do souboru.</p>
+    <div class="row">
+      <button type="button" id="exportBtn" disabled>Uložit zálohu</button>
+      <button type="button" id="importBtn" disabled>Obnovit ze zálohy</button>
+    </div>
+    <input type="file" id="importFile" accept=".json,application/json" hidden>
+    <div id="importConfirm" class="card" hidden style="margin-top:8px">
+      <p id="importText"></p>
+      <div class="row">
+        <button type="button" id="importYes" class="danger">Ano, přepsat</button>
+        <button type="button" id="importNo">Zrušit</button>
+      </div>
+    </div>
+  </section>
+
+  <form id="form" hidden novalidate>
+    <h2 id="formTitle">Nová věc</h2>
+    <label>Název <small>(povinné)</small><input id="name" maxlength="200" autocomplete="off"></label>
+    <label>Hledaný výraz <small>(když chybí, hledá se název)</small><input id="query" maxlength="200" autocomplete="off"></label>
+    <label>Značka<input id="brand" maxlength="100" autocomplete="off"></label>
+    <label>Velikost <small>(jen poznámka, nefiltruje)</small><input id="size" maxlength="100" autocomplete="off"></label>
+    <div class="prices">
+      <label>Cena od (Kč)<input id="priceFrom" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+      <label>Cena do (Kč)<input id="priceTo" inputmode="numeric" maxlength="9" autocomplete="off"></label>
+    </div>
+    <fieldset id="states"><legend>Přijatelné stavy <span class="muted">(nic = všechny)</span></legend></fieldset>
+    <label>Nevhodná slova <small>(jen připomínka, výsledky netřídí)</small><input id="badWords" maxlength="500" autocomplete="off"></label>
+    <label>Fotka<input type="file" id="photo" accept="image/*"></label>
+    <img id="preview" alt="Náhled fotky" hidden>
+    <button type="button" id="removePhoto" class="wide" hidden style="margin-top:8px">Odebrat fotku</button>
+    <label>Poznámka<textarea id="note" maxlength="2000"></textarea></label>
+    <div id="formError" role="alert"></div>
+    <div class="row">
+      <button type="submit" id="saveBtn" class="primary">Uložit</button>
+      <button type="button" id="cancelBtn">Zrušit</button>
+    </div>
+  </form>
+
+  <footer>Soukromá pomůcka, která není nijak spojená s Vintedem. Nabídky sama nehlídá, jen otevírá hledání.</footer>
+</main>
+
+<script>
+'use strict';
+
+// ===== Odkaz na Vinted =====
+// Názvy parametrů a čísla stavů Vinted oficiálně nepopisuje. Kdyby filtr neseděl, opravuje se jen tady.
+const VINTED = {
+  base: 'https://www.vinted.cz/catalog',
+  text: 'search_text',
+  priceFrom: 'price_from',
+  priceTo: 'price_to',
+  currencyName: 'currency',
+  currency: 'CZK',
+  orderName: 'order',
+  order: 'newest_first',
+  stateName: 'status_ids[]',
+  states: [
+    { id: '6', label: 'Nové s visačkou' },
+    { id: '1', label: 'Nové bez visačky' },
+    { id: '2', label: 'Velmi dobré' },
+    { id: '3', label: 'Dobré' },
+    { id: '4', label: 'Uspokojivé' },
+  ],
+};
+
+function searchText(item) {
+  let text = item.query || item.name;
+  if (item.brand && !text.toLocaleLowerCase('cs').includes(item.brand.toLocaleLowerCase('cs'))) {
+    text += ' ' + item.brand;
+  }
+  return text;
+}
+
+function vintedUrl(item) {
+  const url = new URL(VINTED.base);
+  const p = url.searchParams;
+  p.set(VINTED.text, searchText(item));
+  if (item.priceFrom !== null) p.set(VINTED.priceFrom, item.priceFrom);
+  if (item.priceTo !== null) p.set(VINTED.priceTo, item.priceTo);
+  if (item.priceFrom !== null || item.priceTo !== null) p.set(VINTED.currencyName, VINTED.currency);
+  item.states.forEach(id => p.append(VINTED.stateName, id));
+  p.set(VINTED.orderName, VINTED.order);
+  return url.href;
+}
+
+// ===== Úložiště v telefonu (IndexedDB) =====
+let db = null;
+
+function openDb() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open('hledacek', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('items', { keyPath: 'id' });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+// Provede práci v jedné transakci: buď se uloží vše, nebo nic.
+function transaction(mode, work) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('items', mode);
+    const req = work(tx.objectStore('items'));
+    tx.oncomplete = () => resolve(req && req.result);
+    tx.onabort = () => reject(tx.error);
+  });
+}
+
+const getAll = () => transaction('readonly', s => s.getAll());
+const putItem = item => transaction('readwrite', s => s.put(item));
+const deleteItem = id => transaction('readwrite', s => s.delete(id));
+const replaceAll = list => transaction('readwrite', s => { s.clear(); list.forEach(i => s.put(i)); });
+
+// ===== Pomocné funkce =====
+const $ = id => document.getElementById(id);
+let items = [];
+
+function el(tag, text, className) {
+  const node = document.createElement(tag);
+  if (text !== undefined) node.textContent = text;
+  if (className) node.className = className;
+  return node;
+}
+
+function button(text, onClick, className) {
+  const b = el('button', text, className);
+  b.type = 'button';
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+function showMessage(text, type = 'error', target = $('message')) {
+  target.replaceChildren(...(text ? [el('div', text, 'msg ' + type)] : []));
+  if (text) target.scrollIntoView({ block: 'nearest' });
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+function formatDate(time) {
+  return time ? new Date(time).toLocaleString('cs-CZ', { dateStyle: 'medium', timeStyle: 'short' }) : 'ještě nikdy';
+}
+
+function priceText(item) {
+  const { priceFrom: a, priceTo: b } = item;
+  if (a !== null && b !== null) return `${a} až ${b} Kč`;
+  if (a !== null) return `od ${a} Kč`;
+  if (b !== null) return `do ${b} Kč`;
+  return 'jakákoli';
+}
+
+// ===== Seznam =====
+function card(item) {
+  const box = el('article', undefined, 'card');
+  if (item.photo) {
+    const img = el('img');
+    img.src = item.photo;
+    img.alt = item.name;
+    box.append(img);
+  }
+  box.append(el('h3', item.name));
+  if (item.brand) box.append(el('p', 'Značka: ' + item.brand));
+  if (item.size) box.append(el('p', 'Velikost: ' + item.size));
+  box.append(el('p', 'Cena: ' + priceText(item)));
+  const states = VINTED.states.filter(s => item.states.includes(s.id)).map(s => s.label);
+  box.append(el('p', 'Stav: ' + (states.join(', ') || 'jakýkoli')));
+  if (item.badWords) box.append(el('p', '⚠️ Nevhodná slova: ' + item.badWords));
+  if (item.note) box.append(el('p', item.note, 'note muted'));
+  const last = el('p', 'Naposledy hledáno: ' + formatDate(item.lastSearched), 'muted');
+  box.append(last);
+
+  const search = el('a', 'Hledat', 'btn primary wide');
+  search.href = vintedUrl(item);
+  search.target = '_blank';
+  search.rel = 'noopener';
+  search.style.marginTop = '8px';
+  search.addEventListener('click', async () => {
+    item.lastSearched = Date.now();
+    last.textContent = 'Naposledy hledáno: ' + formatDate(item.lastSearched);
+    try { await putItem(item); }
+    catch { showMessage('Čas hledání se nepodařilo uložit.'); }
+  });
+  box.append(search);
+
+  const actions = el('div', undefined, 'row');
+  const normalButtons = () => actions.replaceChildren(
+    button(item.found ? 'Vrátit' : 'Nalezeno', () => toggleFound(item)),
+    button('Upravit', () => openForm(item)),
+    button('Smazat', askDelete, 'danger'),
+  );
+  const askDelete = () => {
+    actions.replaceChildren(
+      el('span', 'Opravdu smazat?'),
+      button('Ano, smazat', () => remove(item), 'danger'),
+      button('Ne', normalButtons),
+    );
+  };
+  normalButtons();
+  box.append(actions);
+  return box;
+}
+
+function render() {
+  const sorted = [...items].sort((a, b) => b.created - a.created);
+  const active = sorted.filter(i => !i.found);
+  const found = sorted.filter(i => i.found);
+  $('activeList').replaceChildren(...active.map(card));
+  $('foundList').replaceChildren(...found.map(card));
+  $('activeTitle').hidden = !active.length;
+  $('foundTitle').hidden = !found.length;
+  $('empty').hidden = items.length > 0;
+}
+
+async function reload() {
+  items = await getAll();
+  render();
+}
+
+async function toggleFound(item) {
+  try {
+    await putItem({ ...item, found: !item.found });
+    await reload();
+    showMessage(item.found ? 'Vráceno mezi hledané.' : 'Přesunuto mezi nalezené.', 'info');
+  } catch {
+    showMessage('Změnu se nepodařilo uložit.');
+  }
+}
+
+async function remove(item) {
+  try {
+    await deleteItem(item.id);
+    await reload();
+    showMessage('Smazáno.', 'info');
+  } catch {
+    showMessage('Smazání se nepovedlo.');
+  }
+}
+
+// ===== Formulář =====
+const TEXT_FIELDS = ['name', 'query', 'brand', 'size', 'badWords', 'note'];
+let editing = null;   // upravovaná věc, nebo null u nové
+let photo = '';       // fotka ve formuláři jako data URL
+let photoJob = 0;     // pozná zastaralé zmenšování fotky
+
+VINTED.states.forEach(s => {
+  const label = el('label', undefined, 'check');
+  const input = el('input');
+  input.type = 'checkbox';
+  input.value = s.id;
+  label.append(input, el('span', s.label));
+  $('states').append(label);
+});
+
+function showPhoto() {
+  $('preview').hidden = !photo;
+  $('removePhoto').hidden = !photo;
+  if (photo) $('preview').src = photo;
+}
+
+function openForm(item) {
+  editing = item || null;
+  $('form').reset();
+  $('formTitle').textContent = item ? 'Upravit věc' : 'Nová věc';
+  TEXT_FIELDS.forEach(f => { $(f).value = item ? item[f] : ''; });
+  $('priceFrom').value = item?.priceFrom ?? '';
+  $('priceTo').value = item?.priceTo ?? '';
+  $('states').querySelectorAll('input').forEach(c => { c.checked = !!item && item.states.includes(c.value); });
+  photo = item?.photo || '';
+  photoJob++;
+  $('saveBtn').disabled = false;
+  showPhoto();
+  showMessage('');
+  showMessage('', 'error', $('formError'));
+  $('listView').hidden = true;
+  $('form').hidden = false;
+  window.scrollTo(0, 0);
+  history.pushState({ form: true }, '');   // aby tlačítko Zpět zavřelo formulář, ne stránku
+}
+
+function hideForm() {
+  $('form').hidden = true;
+  $('listView').hidden = false;
+  photoJob++;
+}
+
+window.addEventListener('popstate', hideForm);
+$('addBtn').addEventListener('click', () => openForm());
+$('cancelBtn').addEventListener('click', () => history.back());
+
+// Zmenší fotku na nejvýše 1000 px na delší straně.
+function shrinkPhoto(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1000 / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+      canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+      resolve(canvas.toDataURL('image/jpeg', 0.82));
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('obrázek nejde načíst')); };
+    img.src = url;
+  });
+}
+
+$('photo').addEventListener('change', async () => {
+  const file = $('photo').files[0];
+  if (!file) return;
+  const job = ++photoJob;
+  $('saveBtn').disabled = true;
+  showMessage('', 'error', $('formError'));
+  try {
+    const result = await shrinkPhoto(file);
+    if (job !== photoJob) return;
+    photo = result;
+    showPhoto();
+  } catch {
+    if (job !== photoJob) return;
+    showMessage('Fotku se nepodařilo načíst. Zkus jiný obrázek (nejlépe JPG nebo PNG).', 'error', $('formError'));
+  }
+  $('saveBtn').disabled = false;
+});
+
+$('removePhoto').addEventListener('click', () => {
+  photo = '';
+  photoJob++;
+  $('photo').value = '';
+  $('saveBtn').disabled = false;
+  showPhoto();
+});
+
+// Prázdné pole = null, neplatné = NaN.
+function parsePrice(value) {
+  const v = value.replace(/\s/g, '');
+  if (!v) return null;
+  return /^\d+$/.test(v) ? Number(v) : NaN;
+}
+
+$('form').addEventListener('submit', async event => {
+  event.preventDefault();
+  const error = text => showMessage(text, 'error', $('formError'));
+  const data = {};
+  TEXT_FIELDS.forEach(f => { data[f] = $(f).value.trim(); });
+  data.priceFrom = parsePrice($('priceFrom').value);
+  data.priceTo = parsePrice($('priceTo').value);
+  if (!data.name) return error('Vyplň název.');
+  if (Number.isNaN(data.priceFrom) || Number.isNaN(data.priceTo)) return error('Cenu piš jen číslicemi, bez haléřů.');
+  if (data.priceFrom !== null && data.priceTo !== null && data.priceFrom > data.priceTo) {
+    return error('„Cena od“ je vyšší než „Cena do“.');
+  }
+  data.states = [...$('states').querySelectorAll('input:checked')].map(c => c.value);
+  data.photo = photo;
+
+  const item = {
+    id: editing ? editing.id : newId(),
+    created: editing ? editing.created : Date.now(),
+    lastSearched: editing ? editing.lastSearched : null,
+    found: editing ? editing.found : false,
+    ...data,
+  };
+  $('saveBtn').disabled = true;
+  try {
+    await putItem(item);
+  } catch {
+    $('saveBtn').disabled = false;
+    return error('Nepodařilo se uložit. V telefonu možná není dost místa; zkus menší fotku nebo ji odeber.');
+  }
+  // Požádá prohlížeč, aby data sám nemazal, když dochází místo.
+  navigator.storage?.persist?.().catch(() => {});
+  history.back();
+  try { await reload(); showMessage('Uloženo.', 'info'); }
+  catch { showMessage('Uloženo, ale seznam se nepodařilo znovu načíst. Obnov stránku.'); }
+});
+
+// ===== Záloha a obnovení =====
+let pendingImport = null;
+
+$('exportBtn').addEventListener('click', async () => {
+  try {
+    const list = await getAll();
+    const json = JSON.stringify({ app: 'hledacek', version: 1, items: list });
+    const link = el('a');
+    link.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+    link.download = `hledacek-zaloha-${new Date().toLocaleDateString('sv-SE')}.json`;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60000);
+    showMessage(`Záloha (počet věcí: ${list.length}) se stahuje. Najdeš ji ve Stažených souborech.`, 'info');
+  } catch {
+    showMessage('Zálohu se nepodařilo vytvořit.');
+  }
+});
+
+// Zkontroluje zálohu a vrátí jen známé údaje. Při jakékoli chybě vyhodí výjimku.
+function checkBackup(data) {
+  const fail = () => { throw new Error('neplatná záloha'); };
+  if (!data || data.app !== 'hledacek' || data.version !== 1 || !Array.isArray(data.items)) fail();
+  const ids = new Set();
+  const isPrice = v => v === null || (Number.isSafeInteger(v) && v >= 0);
+  const isTime = v => Number.isSafeInteger(v) && v >= 0;
+  return data.items.map(i => {
+    if (!i || typeof i.id !== 'string' || !i.id || ids.has(i.id)) fail();
+    ids.add(i.id);
+    if (TEXT_FIELDS.some(f => typeof i[f] !== 'string') || !i.name.trim()) fail();
+    if (!isPrice(i.priceFrom) || !isPrice(i.priceTo)) fail();
+    if (!Array.isArray(i.states) || i.states.some(s => !VINTED.states.some(v => v.id === s))) fail();
+    if (typeof i.photo !== 'string' || (i.photo && !/^data:image\/jpeg;base64,[A-Za-z0-9+/]+=*$/.test(i.photo))) fail();
+    if (typeof i.found !== 'boolean' || !isTime(i.created)) fail();
+    if (i.lastSearched !== null && !isTime(i.lastSearched)) fail();
+    const clean = {
+      id: i.id, created: i.created, lastSearched: i.lastSearched, found: i.found,
+      priceFrom: i.priceFrom, priceTo: i.priceTo, states: [...new Set(i.states)], photo: i.photo,
+    };
+    TEXT_FIELDS.forEach(f => { clean[f] = i[f]; });
+    return clean;
+  });
+}
+
+function cancelImport() {
+  pendingImport = null;
+  $('importConfirm').hidden = true;
+  $('importFile').value = '';
+}
+
+$('importBtn').addEventListener('click', () => { cancelImport(); $('importFile').click(); });
+$('importNo').addEventListener('click', cancelImport);
+
+$('importFile').addEventListener('change', async () => {
+  const file = $('importFile').files[0];
+  if (!file) return;
+  showMessage('');
+  try {
+    pendingImport = checkBackup(JSON.parse(await file.text()));
+  } catch {
+    cancelImport();
+    return showMessage('Soubor není platná záloha Hledáčku nebo je poškozený. Tvoje data zůstala beze změny.');
+  }
+  $('importText').textContent = `V záloze je věcí: ${pendingImport.length}. Obnovením přepíšeš celý současný seznam (věcí: ${items.length}). Pokračovat?`;
+  $('importConfirm').hidden = false;
+  $('importConfirm').scrollIntoView({ block: 'nearest' });
+});
+
+$('importYes').addEventListener('click', async () => {
+  if (!pendingImport) return;
+  const list = pendingImport;
+  cancelImport();
+  try {
+    await replaceAll(list);
+    await reload();
+    showMessage(`Obnoveno, počet věcí: ${list.length}.`, 'info');
+  } catch {
+    showMessage('Obnovení se nepovedlo, tvoje data zůstala beze změny.');
+  }
+});
+
+// ===== Start =====
+(async () => {
+  try {
+    db = await openDb();
+    await reload();
+    ['addBtn', 'exportBtn', 'importBtn'].forEach(id => { $(id).disabled = false; });
+  } catch {
+    showMessage('Nepodařilo se otevřít úložiště v telefonu. Nepoužívej anonymní režim, zkontroluj volné místo a obnov stránku.');
+  }
+})();
+</script>
+</body>
+</html>
